@@ -231,11 +231,22 @@ const pushSupported = () => "serviceWorker" in navigator && "PushManager" in win
 const isStandalone = () => (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
 const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
+// The service worker registration, without ever waiting forever.
+async function swReg(quick) {
+  if (quick) { const r = await Promise.race([navigator.serviceWorker.ready, new Promise((ok) => setTimeout(ok, 1200))]); if (!r) throw new Error("not ready"); return r; }
+  const wait = (ms) => new Promise((_, no) => setTimeout(() => no(new Error("The background helper (service worker) isn't running yet. Close and reopen the app, then try again.")), ms));
+  try { return await Promise.race([navigator.serviceWorker.ready, wait(4000)]); } catch (e) {
+    const r = (await navigator.serviceWorker.getRegistration()) || (await navigator.serviceWorker.register("sw.js"));
+    if (r.active) return r;
+    await Promise.race([new Promise((ok) => { const w = r.installing || r.waiting; if (!w) return ok(); w.addEventListener("statechange", () => w.state === "activated" && ok()); }), wait(6000)]);
+    return r;
+  }
+}
+
 async function currentPushSub() {
   if (!pushSupported()) return null;
   try {
-    // "ready" never answers if the service worker isn't running, so don't wait forever
-    const reg = await Promise.race([navigator.serviceWorker.ready, new Promise((_, no) => setTimeout(no, 1500))]);
+    const reg = await swReg(true);
     return await reg.pushManager.getSubscription();
   } catch { return null; }
 }
@@ -268,7 +279,7 @@ async function enableNotifications() {
   }
   try {
     const { VAPID_PUBLIC_KEY } = await import("./push-config.js");
-    const reg = await navigator.serviceWorker.ready;
+    const reg = await swReg();
     const sub = (await reg.pushManager.getSubscription()) ||
       (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyToBytes(VAPID_PUBLIC_KEY) }));
     const j = sub.toJSON();
@@ -281,7 +292,7 @@ async function enableNotifications() {
     toast("Notifications on 🔔 You'll get a 9am heads-up on due dates.");
   } catch (err) {
     console.warn("Could not turn on notifications", err);
-    toast("Couldn't turn on notifications. Check push-config.js and the Firestore rules.");
+    await confirmBox("Couldn't turn on notifications", `${err && err.name ? err.name + ": " : ""}${err && err.message ? err.message : err}\n\nTake a screenshot of this and send it to Claude.`, "OK", "btn-primary");
   }
 }
 
@@ -303,7 +314,7 @@ async function disableNotifications() {
 // Shows a notification right on this phone, to check permission and sound are working.
 async function sendLocalTest() {
   try {
-    const reg = await navigator.serviceWorker.ready;
+    const reg = await swReg();
     await reg.showNotification("Our Lists 🔔", { body: "This is a test. Due-date alerts will look like this.", icon: "icons/icon-192.png", tag: "test", data: { url: "./#a=today" } });
   } catch (err) {
     console.warn(err);
@@ -1325,12 +1336,17 @@ app.addEventListener("click", async (e) => {
     }
     case "account": (async () => {
       let pushOn = false;
-      try { pushOn = !!(await currentPushSub()) && "Notification" in window && Notification.permission === "granted"; } catch {}
+      let status = "";
+      try {
+        const sub = await currentPushSub();
+        pushOn = !!sub && "Notification" in window && Notification.permission === "granted";
+        status = `Permission: ${"Notification" in window ? Notification.permission : "n/a"} · This device: ${sub ? "registered" : "not registered"}`;
+      } catch (e) { status = "Status unavailable"; }
       openSheet(`Signed in as ${state.user.email}`, [
         pushOn
           ? { label: "🔔 Due-date notifications: On (tap to turn off)", run: disableNotifications }
           : { label: "🔔 Turn on due-date notifications", run: enableNotifications },
-        ...(pushOn ? [{ label: "Send a test notification to this phone", run: sendLocalTest }] : []),
+        ...(pushOn ? [{ label: "Send a test notification to this phone", run: sendLocalTest }] : [{ label: status, run: () => {} }]),
         { label: `Your name: ${nameOf(myEmail())} (tap to change)`, run: async () => {
             const v = await askText("Your name", "Shown next to tasks assigned to you and in “what changed” notes.", nameOf(myEmail()), "Save");
             if (v) saveMyName(v);
