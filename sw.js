@@ -1,6 +1,6 @@
 // Service worker: lets the app open offline and load faster.
 // Bump CACHE_VERSION whenever you upload a new version of the app files.
-const CACHE_VERSION = "v10";
+const CACHE_VERSION = "v11";
 const SHELL_CACHE = "shell-" + CACHE_VERSION;
 const CDN_CACHE = "cdn-" + CACHE_VERSION;
 const SHELL = [
@@ -18,7 +18,11 @@ const SHELL = [
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(SHELL_CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())
+    // Cache each file on its own, so one missing file can't stop the whole worker from installing.
+    caches.open(SHELL_CACHE)
+      .then((c) => Promise.allSettled(SHELL.map((u) => c.add(u))))
+      .catch(() => {})
+      .then(() => self.skipWaiting())
   );
 });
 
