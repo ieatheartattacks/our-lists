@@ -234,7 +234,8 @@ const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.p
 async function currentPushSub() {
   if (!pushSupported()) return null;
   try {
-    const reg = await navigator.serviceWorker.ready;
+    // "ready" never answers if the service worker isn't running, so don't wait forever
+    const reg = await Promise.race([navigator.serviceWorker.ready, new Promise((_, no) => setTimeout(no, 1500))]);
     return await reg.pushManager.getSubscription();
   } catch { return null; }
 }
@@ -1323,7 +1324,8 @@ app.addEventListener("click", async (e) => {
       break;
     }
     case "account": (async () => {
-      const pushOn = !!(await currentPushSub()) && "Notification" in window && Notification.permission === "granted";
+      let pushOn = false;
+      try { pushOn = !!(await currentPushSub()) && "Notification" in window && Notification.permission === "granted"; } catch {}
       openSheet(`Signed in as ${state.user.email}`, [
         pushOn
           ? { label: "🔔 Due-date notifications: On (tap to turn off)", run: disableNotifications }
