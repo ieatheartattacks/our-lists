@@ -1,0 +1,29 @@
+name: Due date notifications
+
+on:
+  schedule:
+    # 13:07, 14:07 and 15:07 UTC. The script only sends once a day, from 9am New York time on,
+    # so this covers winter/summer time and a late-running job.
+    - cron: "7 13,14,15 * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "test = send a test notification now, force = send today's due list now, auto = normal"
+        default: "test"
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --prefix digest --no-audit --no-fund
+      - run: node digest/digest.mjs
+        env:
+          MODE: ${{ github.event.inputs.mode || 'auto' }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          VAPID_PUBLIC_KEY: BDP3fDWeCNhmwPHafwVDzujpankL_sW_Q60HeRan21c0W_YZCHPK5x6Hm9ldzUcSyvb02HFQMnrzM_RGOH-UzyU
+          VAPID_SUBJECT: https://ieatheartattacks.github.io/our-lists/
