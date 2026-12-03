@@ -1,6 +1,6 @@
 // Service worker: lets the app open offline and load faster.
 // Bump CACHE_VERSION whenever you upload a new version of the app files.
-const CACHE_VERSION = "v9";
+const CACHE_VERSION = "v10";
 const SHELL_CACHE = "shell-" + CACHE_VERSION;
 const CDN_CACHE = "cdn-" + CACHE_VERSION;
 const SHELL = [
@@ -65,4 +65,35 @@ self.addEventListener("fetch", (event) => {
     );
   }
   // Everything else (Firestore, sign-in) goes straight to the network.
+});
+
+// ---- Due-date notifications (sent by the daily GitHub job) ----
+self.addEventListener("push", (event) => {
+  let d = {};
+  try { d = event.data ? event.data.json() : {}; } catch { d = { body: event.data ? event.data.text() : "" }; }
+  event.waitUntil(
+    self.registration.showNotification(d.title || "Our Lists", {
+      body: d.body || "",
+      icon: "icons/icon-192.png",
+      badge: "icons/icon-192.png",
+      tag: d.tag || "due",
+      data: { url: d.url || "./#a=today" }
+    })
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = new URL((event.notification.data && event.notification.data.url) || "./#a=today", self.registration.scope).href;
+  event.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    for (const w of wins) {
+      if (w.url.startsWith(self.registration.scope)) {
+        await w.focus();
+        try { await w.navigate(url); } catch { /* already there */ }
+        return;
+      }
+    }
+    await self.clients.openWindow(url);
+  })());
 });

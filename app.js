@@ -4,7 +4,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {
   initializeFirestore, getFirestore, persistentLocalCache, persistentMultipleTabManager,
-  collection, doc, setDoc, updateDoc, onSnapshot, writeBatch, query
+  collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot, writeBatch, query
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
 import {
@@ -192,13 +192,13 @@ const dlgOk = $("#dialogOk");
 const dlgCancel = $("#dialogCancel");
 
 // Confirm box. Resolves true if confirmed, null if cancelled.
-function confirmBox(title, message, okLabel = "Delete") {
+function confirmBox(title, message, okLabel = "Delete", okClass = "btn-danger") {
   dlgTitle.textContent = title;
   dlgMsg.textContent = message;
   dlgMsg.hidden = !message;
   dlgInput.hidden = true;
   dlgOk.textContent = okLabel;
-  dlgOk.className = "btn-danger";
+  dlgOk.className = okClass;
   return modal(dlg, {
     setup: ({ on, finish }) => {
       on(dlgForm, "submit", (e) => { e.preventDefault(); finish(true); });
@@ -223,6 +223,91 @@ function askText(title, message, value, okLabel = "Save") {
       on(dlgCancel, "click", () => finish(null));
     }
   });
+}
+
+/* ---------- Due-date notifications (push) ---------- */
+
+const pushSupported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+const isStandalone = () => (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
+async function currentPushSub() {
+  if (!pushSupported()) return null;
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    return await reg.pushManager.getSubscription();
+  } catch { return null; }
+}
+function keyToBytes(b64url) {
+  const pad = "=".repeat((4 - (b64url.length % 4)) % 4);
+  const raw = atob((b64url + pad).replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+}
+async function deviceDocId(endpoint) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(endpoint));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 40);
+}
+
+async function enableNotifications() {
+  if (!pushSupported() || (isIOS() && !isStandalone())) {
+    await confirmBox(
+      isIOS() ? "Open it from your Home Screen" : "Notifications aren't available here",
+      isIOS()
+        ? "On iPhone, notifications only work in the app opened from its Home Screen icon (iOS 16.4 or newer). Open Our Lists from the icon, then try again."
+        : "This browser doesn't support push notifications. Try Chrome on Android, or the installed app.",
+      "OK", "btn-primary"
+    );
+    return;
+  }
+  // Must be the first thing awaited after the tap, or iPhone ignores the request.
+  const perm = await Notification.requestPermission();
+  if (perm !== "granted") {
+    toast("Notifications are blocked. Allow them in your phone's settings for Our Lists.");
+    return;
+  }
+  try {
+    const { VAPID_PUBLIC_KEY } = await import("./push-config.js");
+    const reg = await navigator.serviceWorker.ready;
+    const sub = (await reg.pushManager.getSubscription()) ||
+      (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyToBytes(VAPID_PUBLIC_KEY) }));
+    const j = sub.toJSON();
+    await setDoc(doc(db, "devices", await deviceDocId(sub.endpoint)), {
+      email: myEmail(),
+      subscription: { endpoint: sub.endpoint, keys: j.keys },
+      platform: isIOS() ? "iPhone/iPad" : /Android/.test(navigator.userAgent) ? "Android" : "Computer",
+      createdAt: Date.now()
+    });
+    toast("Notifications on 🔔 You'll get a 9am heads-up on due dates.");
+  } catch (err) {
+    console.warn("Could not turn on notifications", err);
+    toast("Couldn't turn on notifications. Check push-config.js and the Firestore rules.");
+  }
+}
+
+async function disableNotifications() {
+  try {
+    const sub = await currentPushSub();
+    if (sub) {
+      const id = await deviceDocId(sub.endpoint);
+      await sub.unsubscribe();
+      await deleteDoc(doc(db, "devices", id));
+    }
+    toast("Notifications off for this device.");
+  } catch (err) {
+    console.warn("Could not turn off notifications", err);
+    toast("Couldn't turn them off. Try again.");
+  }
+}
+
+// Shows a notification right on this phone, to check permission and sound are working.
+async function sendLocalTest() {
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    await reg.showNotification("Our Lists 🔔", { body: "This is a test. Due-date alerts will look like this.", icon: "icons/icon-192.png", tag: "test", data: { url: "./#a=today" } });
+  } catch (err) {
+    console.warn(err);
+    toast("Couldn't show a test notification.");
+  }
 }
 
 /* ---------- People (names, who can be assigned tasks) ---------- */
@@ -1237,8 +1322,13 @@ app.addEventListener("click", async (e) => {
       openSheet(`${listLook(list).emoji} ${list.name}`, items);
       break;
     }
-    case "account":
+    case "account": (async () => {
+      const pushOn = !!(await currentPushSub()) && "Notification" in window && Notification.permission === "granted";
       openSheet(`Signed in as ${state.user.email}`, [
+        pushOn
+          ? { label: "🔔 Due-date notifications: On (tap to turn off)", run: disableNotifications }
+          : { label: "🔔 Turn on due-date notifications", run: enableNotifications },
+        ...(pushOn ? [{ label: "Send a test notification to this phone", run: sendLocalTest }] : []),
         { label: `Your name: ${nameOf(myEmail())} (tap to change)`, run: async () => {
             const v = await askText("Your name", "Shown next to tasks assigned to you and in “what changed” notes.", nameOf(myEmail()), "Save");
             if (v) saveMyName(v);
@@ -1246,7 +1336,7 @@ app.addEventListener("click", async (e) => {
         { label: "Appearance (light, dark, color)", run: openThemeDialog },
         { label: "Sign out", danger: true, run: () => signOut(auth).catch(handleError) }
       ]);
-      break;
+    })(); break;
   }
 });
 
