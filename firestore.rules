@@ -17,5 +17,13 @@ service cloud.firestore {
     match /tasks/{id} {
       allow read, write: if allowed();
     }
+    // Names of the two people (used for "assigned to" and "what changed").
+    match /members/{id} {
+      allow read, write: if allowed();
+    }
+    // Phones that turned on due-date notifications.
+    match /devices/{id} {
+      allow read, write: if allowed();
+    }
   }
 }

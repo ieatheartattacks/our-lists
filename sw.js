@@ -1,6 +1,6 @@
 // Service worker: lets the app open offline and load faster.
 // Bump CACHE_VERSION whenever you upload a new version of the app files.
-const CACHE_VERSION = "v11";
+const CACHE_VERSION = "v12";
 const SHELL_CACHE = "shell-" + CACHE_VERSION;
 const CDN_CACHE = "cdn-" + CACHE_VERSION;
 const SHELL = [
@@ -10,6 +10,7 @@ const SHELL = [
   "app.js",
   "logic.js",
   "firebase-config.js",
+  "push-config.js",
   "manifest.webmanifest",
   "icons/icon-192.png",
   "icons/icon-512.png",
@@ -60,18 +61,19 @@ self.addEventListener("fetch", (event) => {
   if (url.origin === self.location.origin) {
     event.respondWith(
       fetch(req).then((res) => {
-        if (res.ok) {
+        if (res.ok && !url.search) { // don't store a copy for every ?add= link
           const copy = res.clone();
           caches.open(SHELL_CACHE).then((c) => c.put(req, copy));
         }
         return res;
-      }).catch(() => caches.match(req).then((hit) => hit || caches.match("index.html")))
+      }).catch(async () =>
+        (await caches.match(req)) || (req.mode === "navigate" ? caches.match("index.html") : Response.error()))
     );
   }
   // Everything else (Firestore, sign-in) goes straight to the network.
 });
 
-// ---- Due-date notifications (sent by the daily GitHub job) ----
+// Due-date notifications, sent by the daily GitHub job.
 self.addEventListener("push", (event) => {
   let d = {};
   try { d = event.data ? event.data.json() : {}; } catch { d = { body: event.data ? event.data.text() : "" }; }

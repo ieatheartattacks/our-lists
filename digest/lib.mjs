@@ -34,7 +34,7 @@ export function buildDigest({ lists, tasks, email, today }) {
   if (due.length > 5) shown.push(`+ ${due.length - 5} more`);
   return {
     count: due.length,
-    title: due.length === 1 ? "📅 1 task due today" : `📅 ${due.length} tasks due today`,
+    title: due.length === 1 ? "1 task due today" : `${due.length} tasks due today`,
     body: shown.join("\n"),
     url: "./#a=today",
     tag: "due-" + today

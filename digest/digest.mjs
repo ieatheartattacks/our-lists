@@ -31,7 +31,7 @@ if (!devices.length) process.exit(0);
 
 if (mode === "test") {
   let ok = 0;
-  for (const d of devices) if (await send(d, { title: "Our Lists 🔔", body: "Test from GitHub. Due-date alerts are working.", tag: "test", url: "./" })) ok++;
+  for (const d of devices) if (await send(d, { title: "Our Lists", body: "Test from GitHub. Due-date alerts are working.", tag: "test", url: "./" })) ok++;
   console.log(`Test sent to ${ok} of ${devices.length}.`);
   process.exit(0);
 }
@@ -45,7 +45,7 @@ if (mode !== "force" && !shouldSendNow(now, last)) {
 }
 
 const lists = (await db.collection("lists").get()).docs.map((d) => ({ id: d.id, ...d.data() }));
-const tasks = (await db.collection("tasks").get()).docs.map((d) => ({ id: d.id, ...d.data() }));
+const tasks = (await db.collection("tasks").where("due", "==", now.day).get()).docs.map((d) => ({ id: d.id, ...d.data() }));
 
 const byEmail = new Map();
 for (const d of devices) byEmail.set(d.data.email, [...(byEmail.get(d.data.email) || []), d]);

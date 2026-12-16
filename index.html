@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Our Lists</title>
-  <meta name="theme-color" id="themeColorMeta" content="#7c4dff">
+  <meta name="theme-color" id="themeColorMeta" content="#f5f6f8">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Our Lists">
@@ -15,14 +15,14 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <div id="app" aria-live="polite"></div>
+  <div id="app"></div>
   <div id="toast" role="status"></div>
 
-  <dialog id="dialog">
+  <dialog id="dialog" aria-labelledby="dialogTitle">
     <form method="dialog" id="dialogForm">
       <h2 id="dialogTitle"></h2>
       <p id="dialogMsg"></p>
-      <input id="dialogInput" type="text" autocomplete="off" autocapitalize="sentences" maxlength="200">
+      <input id="dialogInput" type="text" aria-labelledby="dialogTitle" autocomplete="off" autocapitalize="sentences" maxlength="200">
       <div class="dialog-buttons">
         <button type="button" id="dialogCancel" class="btn-ghost">Cancel</button>
         <button type="submit" id="dialogOk" class="btn-primary">OK</button>
@@ -30,9 +30,9 @@
     </form>
   </dialog>
 
-  <dialog id="detailDialog" tabindex="-1">
+  <dialog id="detailDialog" tabindex="-1" aria-labelledby="detailTitle">
     <form id="detailForm">
-      <h2>Task details</h2>
+      <h2 id="detailTitle">Task details</h2>
       <label>Task
         <input id="detailText" type="text" maxlength="200" autocomplete="off">
       </label>
@@ -44,18 +44,18 @@
       </label>
       <label id="repeatField">Repeat
         <select id="detailRepeat"></select>
-        <span class="cal-hint">Checking it off moves it to the next date instead of finishing it.</span>
+        <span class="hint">Checking it off moves it to the next date instead of finishing it.</span>
       </label>
       <div class="field" id="assignField">
         <span class="field-label">Assigned to</span>
         <div id="detailAssign" class="segmented"></div>
       </div>
       <label>Note
-        <textarea id="detailNote" rows="5" maxlength="2000" placeholder="Add a note"></textarea>
+        <textarea id="detailNote" rows="4" maxlength="2000"></textarea>
       </label>
-      <div class="cal-box">
-        <button type="button" id="detailCal" class="btn-soft">📅 Add to Google Calendar</button>
-        <span class="cal-hint">Needs a due date. Opens Calendar with an all-day event you can adjust.</span>
+      <div class="field">
+        <button type="button" id="detailCal" class="btn-outline">Add to Google Calendar</button>
+        <span class="hint">Needs a due date. Opens an all-day event you can adjust.</span>
       </div>
       <div class="dialog-buttons">
         <button type="button" id="detailCancel" class="btn-ghost">Cancel</button>
@@ -64,7 +64,7 @@
     </form>
   </dialog>
 
-  <dialog id="listDialog" tabindex="-1">
+  <dialog id="listDialog" tabindex="-1" aria-labelledby="listDialogTitle">
     <form id="listForm">
       <h2 id="listDialogTitle">New list</h2>
       <label>Name
@@ -72,7 +72,7 @@
       </label>
       <div class="field">
         <span class="field-label">Icon</span>
-        <input id="listEmoji" type="text" maxlength="12" autocomplete="off" aria-label="Icon (any emoji)">
+        <input id="listEmoji" type="text" maxlength="12" autocomplete="off" placeholder="Type or pick an emoji" aria-label="Icon (any emoji)">
         <div id="emojiPicks" class="emoji-picks"></div>
       </div>
       <div class="field">
@@ -82,7 +82,7 @@
       <div class="field">
         <span class="field-label">Who can see it</span>
         <div id="visPicks" class="segmented"></div>
-        <span id="visHint" class="cal-hint"></span>
+        <span id="visHint" class="hint"></span>
       </div>
       <div class="dialog-buttons">
         <button type="button" id="listCancel" class="btn-ghost">Cancel</button>
@@ -91,8 +91,21 @@
     </form>
   </dialog>
 
-  <dialog id="themeDialog" tabindex="-1">
-    <div id="themeBody"></div>
+  <dialog id="themeDialog" tabindex="-1" aria-labelledby="themeTitle">
+    <div id="themeBody">
+      <h2 id="themeTitle">Appearance</h2>
+      <div class="field">
+        <span class="field-label">Mode</span>
+        <div id="modePicks" class="segmented"></div>
+      </div>
+      <div class="field">
+        <span class="field-label">Accent color</span>
+        <div id="accentPicks" class="color-picks"></div>
+      </div>
+      <div class="dialog-buttons">
+        <button type="button" id="themeDone" class="btn-primary">Done</button>
+      </div>
+    </div>
   </dialog>
 
   <dialog id="sheet" tabindex="-1">

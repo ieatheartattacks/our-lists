@@ -41,7 +41,7 @@ These values are not passwords. They identify your project. Your lists are prote
 ## 6. Put the app online with GitHub Pages
 
 1. On github.com, create a new **public** repository named `our-lists`.
-2. Click **Add file > Upload files**. Drag in everything from this folder: `index.html`, `app.js`, `logic.js`, `style.css`, `sw.js`, `manifest.webmanifest`, `firebase-config.js`, and the `icons` folder. Commit.
+2. Click **Add file > Upload files**. Drag in everything from this folder: `index.html`, `app.js`, `logic.js`, `style.css`, `sw.js`, `manifest.webmanifest`, `firebase-config.js`, `push-config.js`, and the `icons` folder. Commit. (For the 9am notifications, see `README-NOTIFICATIONS.txt`.)
 3. Go to **Settings > Pages**. Under Source, choose **Deploy from a branch**, branch `main`, folder `/ (root)`. Save.
 4. After a minute or two the page shows your address. It will look like `https://YOUR-USERNAME.github.io/our-lists/`.
 
@@ -61,9 +61,10 @@ Create your lists with **+ New list** and add the tasks by hand. Microsoft says 
 
 ## Using the app
 
-- Tap the circle to check a task off. Tap the task text to rename it.
-- Tap the three dots on a task to add a subtask, rename, or delete it. Finishing a task also finishes its subtasks.
-- Tap the three dots at the top of a list to rename the list, clear finished tasks, or delete the list.
+- Tap the circle to check a task off. Tap the task text to change its name, due date, repeat, note or who it's for.
+- Tap the three dots on a task to edit it, add a subtask, send it to Google Calendar, or delete it. Finishing a task also finishes its subtasks.
+- Tap the three dots at the top of a list to edit it, change the sort order, uncheck or clear finished tasks, or delete the list.
+- Drag the dots on a task to reorder it. Tap **Reorder** on the home screen to rearrange your lists (on your phone only).
 - Changes show up on the other phone within a second or two. The app also works offline and catches up when you reconnect.
 
 ## NFC tags and shortcuts

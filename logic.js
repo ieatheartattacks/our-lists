@@ -1,4 +1,4 @@
-// Pure helper functions (no Firebase, no DOM) so they are easy to test.
+// Pure helpers: no Firebase, no DOM.
 
 export function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, (c) => (
@@ -7,6 +7,17 @@ export function esc(s) {
 }
 
 const byOrder = (a, b) => (a.order ?? 0) - (b.order ?? 0);
+const dueKey = (t) => t.due || "9999-12-31"; // no date sorts last
+
+// "YYYY-MM-DD" <-> local Date
+export function dayString(d) {
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+function parseDay(str) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(str || "");
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
+}
 
 export function sortLists(lists) {
   return [...lists].sort((a, b) => byOrder(a, b) || String(a.name).localeCompare(String(b.name)));
@@ -15,9 +26,8 @@ export function sortLists(lists) {
 // Turns a due date string like "2026-12-05" into a short label and a status
 // ("overdue", "today", "soon", "later") for display.
 export function formatDue(due, now = new Date()) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(due || "");
-  if (!m) return null;
-  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  const d = parseDay(due);
+  if (!d) return null;
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const diff = Math.round((d - today) / 86400000);
   const short = d.toLocaleDateString("en-US", {
@@ -59,7 +69,6 @@ export function groupTasks(tasks, listId, sortMode = "added") {
       subsTotal: subs.length
     };
   };
-  const dueKey = (t) => t.due || "9999-12-31";
   const cmp = sortMode === "due"
     ? (a, b) => dueKey(a).localeCompare(dueKey(b)) || byOrder(a, b)
     : byOrder;
@@ -71,7 +80,6 @@ export function groupTasks(tasks, listId, sortMode = "added") {
   return { open, done };
 }
 
-// Number of unfinished top-level tasks in a list.
 export function openCount(tasks, listId) {
   return tasks.filter((t) => t.listId === listId && !t.parentId && !t.done).length;
 }
@@ -117,17 +125,18 @@ export function toggleChanges(tasks, taskId, now = Date.now()) {
   return changes;
 }
 
-/* ---------- Look and feel helpers ---------- */
+/* ---------- List appearance ---------- */
 
+// The keys are stored on each list. Every color is dark enough for white text (4.5:1).
 export const LIST_COLORS = {
-  grape:  ["#7c4dff", "#b06cff"],
-  ocean:  ["#0ea5e9", "#6366f1"],
-  sunset: ["#ff7a59", "#ff3d81"],
-  mint:   ["#10b981", "#22d3ee"],
-  berry:  ["#e83e8c", "#ff8ad8"],
-  sun:    ["#f59e0b", "#ff7a3d"],
-  forest: ["#16a34a", "#84cc16"],
-  slate:  ["#475569", "#7c8aa5"]
+  grape:  "#6b4fc8",
+  ocean:  "#2f6fed",
+  sunset: "#c8472f",
+  mint:   "#0f7f6d",
+  berry:  "#b8366f",
+  sun:    "#a86400",
+  forest: "#3f7a2a",
+  slate:  "#55606f"
 };
 export const ACCENT_KEYS = ["grape", "ocean", "sunset", "mint"];
 export const DEFAULT_EMOJI = "📋";
@@ -141,14 +150,8 @@ function hashString(s) {
 // Colors and icon for a list. Lists without a chosen color get a stable one.
 export function listLook(list) {
   const keys = Object.keys(LIST_COLORS);
-  const key = list && LIST_COLORS[list.color] ? list.color : keys[hashString(list && list.id) % keys.length];
-  const [c1, c2] = LIST_COLORS[key];
-  return { key, c1, c2, emoji: (list && list.emoji) || DEFAULT_EMOJI };
-}
-
-export function dayString(now) {
-  const p = (n) => String(n).padStart(2, "0");
-  return `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`;
+  const key = LIST_COLORS[list.color] ? list.color : keys[hashString(list.id) % keys.length];
+  return { key, color: LIST_COLORS[key], emoji: list.emoji || DEFAULT_EMOJI };
 }
 
 // Counts for one list: unfinished and finished top-level tasks, and how many
@@ -167,11 +170,6 @@ export function listStats(tasks, listId, now = new Date()) {
   return { open, done, overdue, total: open + done };
 }
 
-export function greeting(now = new Date()) {
-  const h = now.getHours();
-  return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
-}
-
 // Keeps just the first emoji (or character) someone typed or pasted.
 export function firstSymbol(text) {
   const s = String(text ?? "").trim();
@@ -184,11 +182,6 @@ export function firstSymbol(text) {
 }
 
 /* ---------- Today / next 7 days ---------- */
-
-function parseDay(str) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(str || "");
-  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
-}
 
 // Tasks with due dates from every list, grouped for the Today / Next 7 days screens.
 // Overdue tasks come first, then one group per day (empty days are kept so the
@@ -211,7 +204,7 @@ export function agendaGroups(tasks, lists, now = new Date(), tab = "week", keepI
     items.push({ task: t, list, parent });
   }
   const cmp = (a, b) =>
-    (listOrder.get(a.list.id) - listOrder.get(b.list.id)) || ((a.task.order || 0) - (b.task.order || 0));
+    (listOrder.get(a.list.id) - listOrder.get(b.list.id)) || byOrder(a.task, b.task);
 
   const groups = [];
   const overdue = items
@@ -236,15 +229,14 @@ export function agendaGroups(tasks, lists, now = new Date(), tab = "week", keepI
   return groups;
 }
 
-// Numbers for the home screen cards and screen headers.
+// Numbers for the home screen summary and screen headers.
 export function agendaCounts(tasks, lists, now = new Date()) {
-  const sum = (groups) => groups.filter((g) => g.key !== "overdue").reduce((n, g) => n + g.items.length, 0);
-  const week = agendaGroups(tasks, lists, now, "week");
-  const overdueGroup = week.find((g) => g.key === "overdue");
+  const groups = agendaGroups(tasks, lists, now, "week");
+  const count = (test) => groups.filter(test).reduce((n, g) => n + g.items.length, 0);
   return {
-    today: sum(agendaGroups(tasks, lists, now, "today")),
-    week: sum(week),
-    overdue: overdueGroup ? overdueGroup.items.length : 0
+    today: count((g) => g.status === "today"),
+    week: count((g) => g.key !== "overdue"),
+    overdue: count((g) => g.key === "overdue")
   };
 }
 
@@ -297,8 +289,6 @@ export const REPEATS = {
   yearly:   "Every year"
 };
 
-function ymd(d) { return dayString(d); }
-
 // Adds k calendar months, clamping the day (Jan 31 + 1 month = Feb 28/29).
 function addMonths(d, k) {
   const day = d.getDate();
@@ -315,8 +305,8 @@ function addMonths(d, k) {
 export function nextDue(due, repeat, today = new Date()) {
   const start = parseDay(due);
   if (!start || !REPEATS[repeat]) return null;
-  const todayStr = ymd(today);
-  const after = (d) => ymd(d) > todayStr && ymd(d) > due;
+  const todayStr = dayString(today);
+  const after = (d) => dayString(d) > todayStr && dayString(d) > due;
   const step = (n) => { const d = new Date(start); d.setDate(d.getDate() + n); return d; };
   for (let k = 1; k < 4000; k++) {
     let d;
@@ -329,7 +319,7 @@ export function nextDue(due, repeat, today = new Date()) {
       d = step(k);
       if (d.getDay() === 0 || d.getDay() === 6) continue;
     }
-    if (after(d)) return ymd(d);
+    if (after(d)) return dayString(d);
   }
   return null;
 }
@@ -344,7 +334,7 @@ export function repeatChanges(tasks, taskId, today = new Date()) {
   if (!due) return null;
   const changes = [{ id: t.id, fields: { due, done: false, doneAt: null } }];
   for (const s of tasks) {
-    if (s.parentId === t.id && s.done) changes.push({ id: s.id, fields: { done: false, doneAt: null } });
+    if (s.parentId === t.id && s.done) changes.push({ id: s.id, fields: { done: false, doneAt: null, doneBy: null } });
   }
   return { changes, due };
 }
@@ -370,7 +360,7 @@ export function searchTasks(tasks, lists, queryText, limit = 100) {
   out.sort((a, b) =>
     (a.task.done ? 1 : 0) - (b.task.done ? 1 : 0) ||
     listOrder.get(a.list.id) - listOrder.get(b.list.id) ||
-    (a.task.order || 0) - (b.task.order || 0));
+    byOrder(a.task, b.task));
   return out.slice(0, limit);
 }
 
@@ -381,9 +371,10 @@ export function searchTasks(tasks, lists, queryText, limit = 100) {
 export function orderForMove(siblings, movedOrder, toIndex) {
   const prev = siblings[toIndex - 1];
   const next = siblings[toIndex];
-  if (prev && next) return (prev.order + next.order) / 2;
-  if (prev) return prev.order + 1000;
-  if (next) return next.order - 1000;
+  const order = (t) => t.order ?? 0;
+  if (prev && next) return (order(prev) + order(next)) / 2;
+  if (prev) return order(prev) + 1000;
+  if (next) return order(next) - 1000;
   return movedOrder;
 }
 
@@ -404,8 +395,8 @@ export function mineGroups(tasks, lists, email, keepIds = new Set()) {
       items.push({ task: t, list, parent });
     }
     items.sort((a, b) =>
-      (a.task.due || "9999-12-31").localeCompare(b.task.due || "9999-12-31") ||
-      (a.task.order || 0) - (b.task.order || 0));
+      dueKey(a.task).localeCompare(dueKey(b.task)) ||
+      byOrder(a.task, b.task));
     if (items.length) groups.push({ list, items });
   }
   return groups;
@@ -428,7 +419,7 @@ export function nameFromEmail(email) {
 // Counts what the OTHER person did in a list since `since` (ms): tasks they
 // added, tasks they finished, and tasks they assigned to you.
 export function activitySince(tasks, listId, me, since) {
-  const r = { added: 0, finished: 0, assigned: 0, who: [] };
+  const r = { added: 0, finished: 0, assigned: 0 };
   const who = new Set();
   for (const t of tasks) {
     if (t.listId !== listId) continue;
@@ -439,13 +430,12 @@ export function activitySince(tasks, listId, me, since) {
       r.assigned++; who.add(t.assignedBy);
     }
   }
-  r.who = [...who];
-  return r;
+  return { ...r, who: [...who] };
 }
 
 // "Tyler added 2, finished 1 and assigned you 1"  (empty string when nothing happened)
 export function activitySummary(act, nameOf = (e) => e) {
-  if (!act || !(act.added || act.finished || act.assigned)) return "";
+  if (!(act.added || act.finished || act.assigned)) return "";
   const parts = [];
   if (act.added) parts.push(`added ${act.added}`);
   if (act.finished) parts.push(`finished ${act.finished}`);
