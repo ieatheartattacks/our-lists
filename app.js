@@ -13,6 +13,7 @@ import {
   groupTasks, openCount, idsToDelete, toggleChanges, REPEATS, repeatChanges, orderForMove,
   agendaGroups, agendaCounts, mineGroups, mineCount, searchTasks, activitySince, activitySummary, googleCalendarUrl
 } from "./logic.js";
+import { LOOKS, DEFAULT_LOOK, lookVars } from "./looks.js";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const app = $("#app");
@@ -70,7 +71,7 @@ const currentList = () => state.lists.find((l) => l.id === state.route.listId) |
 let shellBuilt = false;
 let unsubscribers = [];
 
-/* ---------- Device settings (theme, sort, list order) ---------- */
+/* ---------- Device settings (look, sort, list order) ---------- */
 
 function lsGet(key) {
   try { return localStorage.getItem(key); } catch { return null; }
@@ -79,16 +80,36 @@ function lsSet(key, value) {
   try { localStorage.setItem(key, value); } catch { /* storage blocked or full */ }
 }
 const getMode = () => (["light", "dark"].includes(lsGet("theme-mode")) ? lsGet("theme-mode") : "auto");
-const getAccent = () => (ACCENT_KEYS.includes(lsGet("theme-accent")) ? lsGet("theme-accent") : "ocean");
+const getLook = () => (Object.hasOwn(LOOKS, lsGet("theme-look")) ? lsGet("theme-look") : DEFAULT_LOOK);
+// Null means the look's own accent. An accent saved before there were looks is ignored.
+const getAccent = () => (lsGet("theme-look") && ACCENT_KEYS.includes(lsGet("theme-accent")) ? lsGet("theme-accent") : null);
+const getLayout = () => (lsGet("list-layout") === "rows" ? "rows" : "tiles");
+const darkPhone = matchMedia("(prefers-color-scheme: dark)");
+const isDark = () => getMode() === "dark" || (getMode() === "auto" && darkPhone.matches);
+const listColor = (key) => `var(--list-${key})`;
 
 function applyTheme() {
   const root = document.documentElement;
+  const vars = lookVars(getLook(), isDark());
+  vars["accent-text"] = vars.accent;
+  const own = LIST_COLORS[getAccent()];
+  if (own) {
+    vars.accent = own;
+    vars["accent-ink"] = "#fff";
+    vars["accent-text"] = `color-mix(in srgb, ${own}, ${isDark() ? "#fff 55%" : "#000 25%"})`;
+  }
   root.dataset.mode = getMode();
-  root.style.setProperty("--accent", LIST_COLORS[getAccent()]);
-  $("#themeColorMeta").content = getComputedStyle(root).getPropertyValue("--bg").trim();
+  root.dataset.look = getLook();
+  root.style.colorScheme = isDark() ? "dark" : "light";
+  for (const [name, value] of Object.entries(vars)) root.style.setProperty("--" + name, value);
+  matchStatusBar();
+}
+// The strip behind the phone's clock takes the color of the header below it.
+function matchStatusBar() {
+  $("#themeColorMeta").content = getComputedStyle($("#hdr") || document.body).backgroundColor;
 }
 applyTheme();
-matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
+darkPhone.addEventListener("change", applyTheme);
 
 const getSort = (listId) => (lsGet("sort:" + listId) === "due" ? "due" : "added");
 const setSort = (listId, mode) => lsSet("sort:" + listId, mode);
@@ -486,7 +507,7 @@ const EMOJIS = ["🛒", "🏠", "🧹", "🐱", "📚", "✈️", "🎁", "🍳"
 $("#emojiPicks").innerHTML = EMOJIS.map((e) => `<button type="button" data-emoji="${e}" aria-label="Use ${e}">${e}</button>`).join("");
 
 const swatches = (keys, selected) => keys
-  .map((k) => `<button type="button" data-color="${k}" aria-label="${k}" aria-pressed="${k === selected}" style="--c:${LIST_COLORS[k]}"></button>`)
+  .map((k) => `<button type="button" data-color="${k}" aria-label="${k}" aria-pressed="${k === selected}" style="--c:${listColor(k)}"></button>`)
   .join("");
 
 const listDlg = $("#listDialog");
@@ -562,24 +583,43 @@ async function editList(list) {
   if (Object.keys(changes).length) updateDoc(doc(db, "lists", list.id), changes).catch(handleError);
 }
 
-// Light/dark and accent color. Applies as you tap.
+// Look, light/dark, list layout and accent color. Applies as you tap, on this phone only.
 const themeDlg = $("#themeDialog");
 function openThemeDialog() {
+  const choices = (name, options, selected) => options
+    .map(([value, label]) => `<button type="button" data-${name}="${value}" aria-pressed="${value === selected}">${label}</button>`)
+    .join("");
   const draw = () => {
-    $("#modePicks").innerHTML = [["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]]
-      .map(([m, label]) => `<button type="button" data-mode="${m}" aria-pressed="${m === getMode()}">${label}</button>`)
-      .join("");
-    $("#accentPicks").innerHTML = swatches(ACCENT_KEYS, getAccent());
+    $("#lookPicks").innerHTML = Object.entries(LOOKS).map(([key, look]) => {
+      const { head, accent, list } = isDark() ? look.dark : look.light;
+      const colors = [head, accent, list.sunset, list.sun, list.forest].map((c) => `<i style="background:${c}"></i>`).join("");
+      return `<button type="button" data-look="${key}" aria-pressed="${key === getLook()}"><span class="swatch">${colors}</span>${esc(look.name)}${icon("check")}</button>`;
+    }).join("");
+    $("#modePicks").innerHTML = choices("mode", [["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]], getMode());
+    $("#layoutPicks").innerHTML = choices("layout", [["tiles", "Tiles"], ["rows", "Rows"]], getLayout());
+    const own = lookVars(getLook(), isDark()).accent;
+    $("#accentPicks").innerHTML =
+      `<button type="button" data-color="" aria-label="This look's own color" aria-pressed="${!getAccent()}" style="--c:${own}"></button>` +
+      ACCENT_KEYS.map((k) => `<button type="button" data-color="${k}" aria-label="${k}" aria-pressed="${k === getAccent()}" style="--c:${LIST_COLORS[k]}"></button>`).join("");
   };
   draw();
   themeDlg.onclick = (e) => {
     if (e.target === themeDlg || e.target.closest("#themeDone")) { themeDlg.close(); return; }
-    const b = e.target.closest("[data-mode], [data-color]");
+    const b = e.target.closest("#themeBody button");
     if (!b) return;
-    if (b.dataset.mode) lsSet("theme-mode", b.dataset.mode);
-    else lsSet("theme-accent", b.dataset.color);
+    const { look, mode, layout, color } = b.dataset;
+    if (look) {
+      lsSet("theme-look", look);
+      lsSet("theme-accent", ""); // each look starts with its own accent
+    } else if (mode) lsSet("theme-mode", mode);
+    else if (layout) lsSet("list-layout", layout);
+    else {
+      lsSet("theme-look", getLook());
+      lsSet("theme-accent", color);
+    }
     const group = b.parentElement;
     applyTheme();
+    if (layout) renderContent();
     draw();
     $('[aria-pressed="true"]', group).focus();
   };
@@ -597,7 +637,8 @@ function confetti() {
   const w = (cv.width = Math.floor(innerWidth * dpr));
   const h = (cv.height = Math.floor(innerHeight * dpr));
   const ctx = cv.getContext("2d");
-  const colors = Object.values(LIST_COLORS);
+  const vars = lookVars(getLook(), isDark());
+  const colors = Object.keys(LIST_COLORS).map((k) => vars["list-" + k]);
   const bits = Array.from({ length: 120 }, () => ({
     x: w / 2, y: h * 0.7,
     vx: (Math.random() - 0.5) * 15 * dpr, vy: (-Math.random() * 17 - 8) * dpr,
@@ -770,8 +811,8 @@ const progressHtml = (s) => `<span class="progress" aria-hidden="true"><span sty
 function renderAll() {
   if (!configured || !state.user) {
     shellBuilt = false;
-    app.style.removeProperty("--c");
     app.innerHTML = !configured ? CONFIG_MISSING : state.user === undefined ? LOADING : AUTH_FORM;
+    matchStatusBar();
     return;
   }
   if (!shellBuilt) {
@@ -831,8 +872,10 @@ function renderHeader() {
   if (view === "search" && $("#searchInput")) return;
 
   const list = view === "list" ? currentList() : null;
-  if (list) app.style.setProperty("--c", listLook(list).color);
-  else app.style.removeProperty("--c");
+  app.classList.toggle("in-list", !!list);
+  if (list) app.style.setProperty("--c", listColor(listLook(list).key));
+  matchStatusBar();
+  const focused = keyboardFocus(h);
 
   if (view === "lists") h.innerHTML = homeHeader();
   else if (view === "list") h.innerHTML = list ? listHeader(list) : screenHeader({ title: "" });
@@ -846,6 +889,7 @@ function renderHeader() {
     const n = dataReady() ? mineCount(state.tasks, state.lists, myEmail()) : null;
     h.innerHTML = screenHeader({ title: "Assigned to me", sub: n ? `${n} open` : "" });
   } else h.innerHTML = agendaHeader(tab);
+  if (focused && $(focused, h)) $(focused, h).focus();
 }
 
 function screenHeader({ title, emoji = "", sub = "", tags = "", menu = "", below = "" }) {
@@ -863,14 +907,27 @@ function homeHeader() {
   let sub = "";
   if (dataReady()) {
     const open = state.lists.reduce((n, l) => n + listStats(state.tasks, l.id).open, 0);
-    sub = open ? `${open} to do` : "Nothing to do";
+    sub = open ? ` · ${open} to do` : " · Nothing to do";
   }
-  const date = new Date().toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" });
+  const now = new Date();
+  const weekday = now.toLocaleDateString("en-US", { weekday: "long" });
+  const date = now.toLocaleDateString("en-US", { month: "long", day: "numeric" });
   return `<div class="title home-title">
-    <div><h1>${esc(date)}</h1><p class="subtitle">${sub}</p></div>
+    <div><h1>${weekday}</h1><p class="subtitle">${date}${sub}</p></div>
     ${OFFLINE}
     <button class="icon-btn" data-action="openSearch" aria-label="Search">${icon("search")}</button>
     <button class="avatar" data-action="account" aria-label="Account and appearance">${esc(initialOf(myEmail()))}</button>
+  </div>${dataReady() && state.lists.length ? summaryHtml() : ""}`;
+}
+
+function summaryHtml() {
+  const counts = agendaCounts(state.tasks, state.lists);
+  const shortcut = (tab, n, label, late = 0) => `<button data-action="openAgenda" data-tab="${tab}">
+    <b>${n}</b><span>${label}</span>${late ? `<span class="late">${late} overdue</span>` : ""}</button>`;
+  return `<div class="summary">
+    ${shortcut("today", counts.today, "Due today", counts.overdue)}
+    ${shortcut("week", counts.week, "Next 7 days")}
+    ${canAssign() ? shortcut("mine", mineCount(state.tasks, state.lists, myEmail()), "For me") : ""}
   </div>`;
 }
 
@@ -949,17 +1006,9 @@ function keyboardFocus(root) {
 
 function homeHtml() {
   if (!state.lists.length) return emptyHtml("No lists yet", "Tap “New list” to start one");
-  const counts = agendaCounts(state.tasks, state.lists);
-  const shortcut = (tab, n, label, late = 0) => `<button data-action="openAgenda" data-tab="${tab}">
-    <b>${n}</b><span>${label}</span>${late ? `<span class="late">${late} overdue</span>` : ""}</button>`;
-  const summary = `<div class="summary">
-    ${shortcut("today", counts.today, "Due today", counts.overdue)}
-    ${shortcut("week", counts.week, "Next 7 days")}
-    ${canAssign() ? shortcut("mine", mineCount(state.tasks, state.lists, myEmail()), "Assigned to me") : ""}
-  </div>`;
   const head = `<div class="section-head"><h2>Lists</h2>${state.reorder ? "<span>Order is saved on this phone only</span>" : ""}
     ${state.lists.length > 1 ? `<button class="text-btn" data-action="toggleReorder">${state.reorder ? "Done" : "Reorder"}</button>` : ""}</div>`;
-  return `${summary}${head}<ul class="panel" id="lists">${state.lists.map(listRowHtml).join("")}</ul>`;
+  return `${head}<ul class="lists ${getLayout() === "tiles" && !state.reorder ? "tiles" : ""}" id="lists">${state.lists.map(listRowHtml).join("")}</ul>`;
 }
 
 function listRowHtml(l) {
@@ -972,11 +1021,11 @@ function listRowHtml(l) {
     s.open ? `${s.open} to do` : s.total ? "All done" : "Empty",
     s.overdue ? `<span class="late">${s.overdue} overdue</span>` : "",
     fresh ? `<span class="fresh">${act.who.map(personHtml).join("")}${fresh} new</span>` : ""
-  ].filter(Boolean).join(" · ");
+  ].filter(Boolean).map((part) => part.startsWith("<") ? part : `<span>${part}</span>`).join(" ");
   const body = `<span class="list-emoji">${esc(look.emoji)}</span>
     <span class="list-main"><span class="list-name">${esc(l.name)}${l.private ? `<span class="sr-only"> (only you)</span>${icon("lock")}` : ""}</span>
     <span class="list-meta">${meta}</span></span>`;
-  return `<li class="tinted" style="--c:${look.color}" data-drag="${l.id}">${
+  return `<li style="--c:${listColor(look.key)}" data-drag="${l.id}">${
     state.reorder
       ? `<div class="list-row">${body}${gripHtml(l.id, l.name)}</div>`
       : `<button class="list-row" data-action="openList" data-id="${l.id}">${body}${s.done ? progressHtml(s) : ""}</button>`
@@ -1010,7 +1059,7 @@ function strayTaskHtml({ task, list, parent }, { hideDue = false, hideList = fal
   const before =
     (hideList ? "" : `<span class="clip">${esc(look.emoji)} ${esc(list.name)}</span>`) +
     (parent ? `<span class="clip">in ${esc(parent.text)}</span>` : "");
-  return `<li class="tinted" style="--c:${look.color}">${taskRowHtml(task, { hideDue, before })}</li>`;
+  return `<li>${taskRowHtml(task, { hideDue, before })}</li>`;
 }
 
 function groupHtml({ title, date = "", status = "", items, options }) {
@@ -1101,6 +1150,7 @@ function renderComposer() {
 async function openAccountMenu() {
   const pushOn = !!(await currentPushSub()) && Notification.permission === "granted";
   openSheet(`Signed in as ${myEmail()}`, [
+    { label: "Appearance", run: openThemeDialog },
     ...(pushOn
       ? [
           { label: "Turn off due-date notifications", run: disableNotifications },
@@ -1114,7 +1164,6 @@ async function openAccountMenu() {
         if (name) saveMyName(name);
       }
     },
-    { label: "Appearance", run: openThemeDialog },
     { label: "Sign out", danger: true, run: () => signOut(auth).catch(handleError) }
   ]);
 }
@@ -1280,7 +1329,8 @@ app.addEventListener("pointerdown", (e) => {
   const from = items.indexOf(li);
   const scroller = $("#content");
   const middles = items.map((x) => x.offsetTop + x.offsetHeight / 2);
-  const height = li.offsetHeight;
+  const gap = items.length > 1 ? items[1].offsetTop - items[0].offsetTop - items[0].offsetHeight : 0;
+  const height = li.offsetHeight + gap;
   const startY = e.clientY + scroller.scrollTop;
   let to = from;
   let clientY = e.clientY;

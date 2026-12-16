@@ -41,7 +41,7 @@ These values are not passwords. They identify your project. Your lists are prote
 ## 6. Put the app online with GitHub Pages
 
 1. On github.com, create a new **public** repository named `our-lists`.
-2. Click **Add file > Upload files**. Drag in everything from this folder: `index.html`, `app.js`, `logic.js`, `style.css`, `sw.js`, `manifest.webmanifest`, `firebase-config.js`, `push-config.js`, and the `icons` folder. Commit. (For the 9am notifications, see `README-NOTIFICATIONS.txt`.)
+2. Click **Add file > Upload files**. Drag in everything from this folder: `index.html`, `app.js`, `logic.js`, `looks.js`, `style.css`, `sw.js`, `manifest.webmanifest`, `firebase-config.js`, `push-config.js`, and the `icons` folder. Commit. (For the 9am notifications, see `README-NOTIFICATIONS.txt`.)
 3. Go to **Settings > Pages**. Under Source, choose **Deploy from a branch**, branch `main`, folder `/ (root)`. Save.
 4. After a minute or two the page shows your address. It will look like `https://YOUR-USERNAME.github.io/our-lists/`.
 
@@ -77,7 +77,7 @@ Put that on an NFC tag as a URL. `list=` must match a list name (capitals don't 
 
 ## Updating the app later
 
-Replace the changed files in your GitHub repository. If you change `app.js`, `logic.js`, `style.css`, or `index.html`, also change `CACHE_VERSION` in `sw.js` (for example `v1` to `v2`) so phones pick up the new version. Close and reopen the app on each phone once or twice.
+Replace the changed files in your GitHub repository. If you change `app.js`, `logic.js`, `looks.js`, `style.css`, or `index.html`, also change `CACHE_VERSION` in `sw.js` (for example `v1` to `v2`) so phones pick up the new version. Close and reopen the app on each phone once or twice.
 
 ## If something goes wrong
 

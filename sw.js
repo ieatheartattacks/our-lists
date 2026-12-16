@@ -1,6 +1,6 @@
 // Service worker: lets the app open offline and load faster.
 // Bump CACHE_VERSION whenever you upload a new version of the app files.
-const CACHE_VERSION = "v13";
+const CACHE_VERSION = "v14";
 const SHELL_CACHE = "shell-" + CACHE_VERSION;
 const CDN_CACHE = "cdn-" + CACHE_VERSION;
 const SHELL = [
@@ -9,6 +9,7 @@ const SHELL = [
   "style.css",
   "app.js",
   "logic.js",
+  "looks.js",
   "firebase-config.js",
   "push-config.js",
   "manifest.webmanifest",

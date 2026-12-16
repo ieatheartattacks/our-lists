@@ -127,7 +127,8 @@ export function toggleChanges(tasks, taskId, now = Date.now()) {
 
 /* ---------- List appearance ---------- */
 
-// The keys are stored on each list. Every color is dark enough for white text (4.5:1).
+// The keys are stored on each list. The shade you see comes from the current look (looks.js);
+// these are used for the accent color choices. Every one is dark enough for white text (4.5:1).
 export const LIST_COLORS = {
   grape:  "#6b4fc8",
   ocean:  "#2f6fed",
@@ -151,7 +152,7 @@ function hashString(s) {
 export function listLook(list) {
   const keys = Object.keys(LIST_COLORS);
   const key = LIST_COLORS[list.color] ? list.color : keys[hashString(list.id) % keys.length];
-  return { key, color: LIST_COLORS[key], emoji: list.emoji || DEFAULT_EMOJI };
+  return { key, emoji: list.emoji || DEFAULT_EMOJI };
 }
 
 // Counts for one list: unfinished and finished top-level tasks, and how many
