@@ -331,7 +331,7 @@ async function disableNotifications() {
       await sub.unsubscribe();
       await deleteDoc(doc(db, "devices", id));
     }
-    toast("Notifications off for this device.");
+    toast("Notifications off for this device");
   } catch (err) {
     console.warn("Could not turn off notifications", err);
     toast("Couldn't turn them off. Try again.");
@@ -355,6 +355,7 @@ function nameOf(email) {
   return state.members.get(email) || (email === myEmail() && lsGet("my-name")) || nameFromEmail(email);
 }
 const initialOf = (email) => nameOf(email).charAt(0).toUpperCase();
+const personHtml = (email) => `<span class="person ${email === myEmail() ? "me" : ""}" aria-hidden="true">${esc(initialOf(email))}</span>`;
 
 // Everyone seen in the app: people who registered, plus anyone who created a list or task.
 // Remembered until the data changes, because every task row asks.
@@ -508,10 +509,10 @@ function openListEditor(list = null) {
       .map(([val, label]) => `<button type="button" data-priv="${val}" aria-pressed="${isPrivate === val}" ${val && lockedShared ? "disabled" : ""}>${label}</button>`)
       .join("");
     $("#visHint").textContent = lockedShared
-      ? "Only the person who created this list can make it private."
+      ? "Only the person who created this list can make it private"
       : isPrivate
-        ? "Hidden from the other person's app, including their Today and week views."
-        : "Both of you can see and edit this list.";
+        ? "Hidden from the other person's app, including their Today and week views"
+        : "Both of you can see and edit this list";
   };
   drawColors();
   drawVisibility();
@@ -736,7 +737,7 @@ function toggleTask(task) {
     const [main, ...subtasks] = repeat.changes;
     Object.assign(main.fields, { lastDoneBy: myEmail(), lastDoneAt: Date.now() });
     updateTasks([main, ...subtasks]);
-    toast(`Done. Next: ${formatDue(repeat.due).label}`);
+    toast(`Done, next: ${formatDue(repeat.due).label}`);
     return;
   }
   const changes = toggleChanges(state.tasks, task.id);
@@ -795,7 +796,7 @@ const CONFIG_MISSING = `<div class="setup-note">
 const AUTH_FORM = `<form class="auth" id="authForm">
   <img src="icons/icon-192.png" alt="" width="64" height="64">
   <h1>Our Lists</h1>
-  <p>Sign in to see your shared lists.</p>
+  <p>Sign in to see your shared lists</p>
   <label>Email <input id="authEmail" type="email" autocomplete="username" autocapitalize="none" required></label>
   <label>Password <input id="authPass" type="password" autocomplete="current-password" required></label>
   <p class="msg" id="authMsg" role="alert"></p>
@@ -861,10 +862,8 @@ function screenHeader({ title, emoji = "", sub = "", tags = "", menu = "", below
 function homeHeader() {
   let sub = "";
   if (dataReady()) {
-    const stats = state.lists.map((l) => listStats(state.tasks, l.id));
-    const open = stats.reduce((n, s) => n + s.open, 0);
-    const overdue = stats.reduce((n, s) => n + s.overdue, 0);
-    sub = (open ? `${open} to do` : "Nothing to do") + (overdue ? ` · <span class="late">${overdue} overdue</span>` : "");
+    const open = state.lists.reduce((n, l) => n + listStats(state.tasks, l.id).open, 0);
+    sub = open ? `${open} to do` : "Nothing to do";
   }
   const date = new Date().toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" });
   return `<div class="title home-title">
@@ -925,7 +924,7 @@ function renderContent() {
     } else if (state.pendingListId === listId) {
       html = LOADING;
     } else {
-      toast("That list no longer exists.");
+      toast("That list no longer exists");
       go(null);
       return;
     }
@@ -949,7 +948,7 @@ function keyboardFocus(root) {
 }
 
 function homeHtml() {
-  if (!state.lists.length) return emptyHtml("No lists yet", "Tap “New list” to start one.");
+  if (!state.lists.length) return emptyHtml("No lists yet", "Tap “New list” to start one");
   const counts = agendaCounts(state.tasks, state.lists);
   const shortcut = (tab, n, label, late = 0) => `<button data-action="openAgenda" data-tab="${tab}">
     <b>${n}</b><span>${label}</span>${late ? `<span class="late">${late} overdue</span>` : ""}</button>`;
@@ -972,7 +971,7 @@ function listRowHtml(l) {
   const meta = [
     s.open ? `${s.open} to do` : s.total ? "All done" : "Empty",
     s.overdue ? `<span class="late">${s.overdue} overdue</span>` : "",
-    fresh ? `<span class="fresh">${fresh} new</span>` : ""
+    fresh ? `<span class="fresh">${act.who.map(personHtml).join("")}${fresh} new</span>` : ""
   ].filter(Boolean).join(" · ");
   const body = `<span class="list-emoji">${esc(look.emoji)}</span>
     <span class="list-main"><span class="list-name">${esc(l.name)}${l.private ? `<span class="sr-only"> (only you)</span>${icon("lock")}` : ""}</span>
@@ -993,7 +992,7 @@ function taskRowHtml(t, { grip = false, hideDue = false, before = "", count = ""
   if (REPEATS[t.repeat]) meta.push(`<span>${icon("repeat")}${REPEATS[t.repeat]}</span>`);
   if (t.assignee && canAssign()) {
     const mine = t.assignee === myEmail();
-    meta.push(`<span class="who ${mine ? "me" : ""}"><i aria-hidden="true">${esc(initialOf(t.assignee))}</i>${esc(mine ? "Me" : nameOf(t.assignee))}</span>`);
+    meta.push(`<span class="who">${personHtml(t.assignee)}${esc(mine ? "Me" : nameOf(t.assignee))}</span>`);
   }
   if (t.note) meta.push(`<span class="clip">${esc(firstLine(t.note))}</span>`);
   const metaHtml = meta.join("");
@@ -1022,7 +1021,7 @@ function groupHtml({ title, date = "", status = "", items, options }) {
 }
 
 function searchHtml() {
-  if (!state.query.trim()) return emptyHtml("Search everything", "Finds tasks by their text, note or list.");
+  if (!state.query.trim()) return emptyHtml("Search everything", "Finds tasks by their text, note or list");
   const results = searchTasks(state.tasks, state.lists, state.query);
   if (!results.length) return emptyHtml("No matches");
   return groupHtml({ title: "Results", items: results });
@@ -1030,7 +1029,7 @@ function searchHtml() {
 
 function mineHtml() {
   const groups = mineGroups(state.tasks, state.lists, myEmail(), state.agendaDone);
-  if (!groups.length) return emptyHtml("Nothing assigned to you", "You can assign a task from its details.");
+  if (!groups.length) return emptyHtml("Nothing assigned to you", "You can assign a task from its details");
   return groups
     .map((g) => groupHtml({ title: `${esc(listLook(g.list).emoji)} ${esc(g.list.name)}`, items: g.items, options: { hideList: true } }))
     .join("");
@@ -1048,12 +1047,13 @@ function listHtml(list) {
   const sort = getSort(list.id);
   const { open, done } = groupTasks(state.tasks, list.id, sort);
   const since = state.sinceSeen[list.id];
-  const news = since ? activitySummary(activitySince(state.tasks, list.id, myEmail(), since), nameOf) : "";
+  const act = since ? activitySince(state.tasks, list.id, myEmail(), since) : null;
+  const news = act ? activitySummary(act, nameOf) : "";
   let html = news
-    ? `<div class="activity"><span>${esc(news)}</span><button class="icon-btn" data-action="dismissActivity" aria-label="Dismiss">${icon("close")}</button></div>`
+    ? `<div class="activity">${act.who.map(personHtml).join("")}<span class="news">${esc(news)}</span><button class="icon-btn" data-action="dismissActivity" aria-label="Dismiss">${icon("close")}</button></div>`
     : "";
   if (open.length) html += `<ul class="panel">${open.map((g) => taskBlockHtml(g, sort === "added")).join("")}</ul>`;
-  else html += done.length ? emptyHtml("All done") : emptyHtml("Nothing here yet", "Add your first task below.");
+  else html += done.length ? emptyHtml("All done") : emptyHtml("Nothing here yet", "Add your first task below");
   if (done.length) {
     const show = !!state.showDone[list.id];
     html += `<button class="done-toggle" data-action="toggleDone" aria-expanded="${show}">${icon("chevron")}Completed (${done.length})</button>`;

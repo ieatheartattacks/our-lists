@@ -221,7 +221,8 @@ export function agendaGroups(tasks, lists, now = new Date(), tab = "week", keepI
     groups.push({
       key,
       label: i === 0 ? "Today" : i === 1 ? "Tomorrow" : d.toLocaleDateString("en-US", { weekday: "long" }),
-      date: d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }),
+      // "Today" and "Tomorrow" need the weekday; the other labels already are one.
+      date: d.toLocaleDateString("en-US", { ...(i < 2 ? { weekday: "short" } : {}), month: "short", day: "numeric" }),
       status: i === 0 ? "today" : "day",
       items: items.filter((x) => x.task.due === key).sort(cmp)
     });
